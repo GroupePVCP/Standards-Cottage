@@ -124,11 +124,20 @@ nav button{min-height:44px}nav .cp{width:40px;height:40px;flex:0 0 auto}
 <div class="navwrap" id="navwrap"><nav id="nav"></nav><div class="drop" id="drop"></div></div>
 <div class="search" id="search" role="search"><div class="sw"><div class="sbox"><span aria-hidden="true">🔍</span><input id="q" type="search" inputmode="numeric" pattern="[0-9]*" enterkeyhint="go" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="N° de cottage (ex. 12)" aria-label="Numéro de cottage"><button class="btn" id="qgo" type="button">Ouvrir</button></div><div class="sug" id="sug"></div></div><div class="smsg" id="smsg" aria-live="polite"></div></div>
 <main id="app"></main>
-<div class="devbar" id="devbar"><span>🛠 Mode développeur</span><button class="btn" data-act="reset">Réinitialiser</button><button class="btn" data-act="quit">Quitter</button></div>
+<div class="devbar" id="devbar"><span>🛠 Mode développeur <b id="sst"></b></span><button class="btn" data-act="reset">Tout réinitialiser</button><button class="btn" data-act="quit">Quitter</button></div>
 <div class="modal" id="modal"><div class="box"><h3>Mode développeur</h3><input type="password" id="code" placeholder="Code d’accès" autocomplete="off"><div class="err" id="err"></div><div class="acts"><button class="btn" data-act="cancel">Annuler</button><button class="btn" data-act="login">Valider</button></div></div></div>
 <div class="toast" id="toast"></div>
 <input type="file" id="file" accept="image/*" hidden>
-<script>var KEY="cp-standards-v1",CODE="BDA2026";
+<script>/* ===== SUPABASE : à remplir (Project Settings > API) ===== */
+var SB_URL="https://uoqxfbkkisefculqpxkq.supabase.co";   /* ex. https://abcdxyz.supabase.co */
+var SB_KEY="sb_publishable_q-2f_07JchmJcJgwqRKb2Q_UHRwIMFk";   /* clé "anon" / "publishable" (publique) */
+var SB_BUCKET="site-images";
+SB_URL=SB_URL.replace(/\/+$/,"");
+var CFG_OK=/^https:\/\//.test(SB_URL)&&!!SB_KEY;
+function sbHeaders(extra){var h={apikey:SB_KEY};if(/^eyJ/.test(SB_KEY))h.Authorization="Bearer "+SB_KEY;for(var k in extra)h[k]=extra[k];return h}
+function rpc(fn,args){return fetch(SB_URL+"/rest/v1/rpc/"+fn,{method:"POST",headers:sbHeaders({"Content-Type":"application/json"}),body:JSON.stringify(args)}).then(function(r){if(!r.ok)return r.text().then(function(t){throw new Error(t||r.status)});return r.text().then(function(t){return t?JSON.parse(t):null})})}
+function upload(blob){var name=Date.now().toString(36)+Math.random().toString(36).slice(2,8)+".jpg";
+ return fetch(SB_URL+"/storage/v1/object/"+SB_BUCKET+"/"+name,{method:"POST",headers:sbHeaders({"Content-Type":"image/jpeg","cache-control":"max-age=31536000"}),body:blob}).then(function(r){if(!r.ok)return r.text().then(function(t){throw new Error(t||r.status)});return SB_URL+"/storage/v1/object/public/"+SB_BUCKET+"/"+name})}
 var CATS=[
 {k:"c4",code:"C4",name:"Confort 4"},{k:"c6",code:"C6",name:"Confort 6"},{k:"c8",code:"C8",name:"Confort 8"},
 {k:"p4",code:"P4",name:"Premium 4"},{k:"p6",code:"P6",name:"Premium 6"},{k:"p8",code:"P8",name:"Premium 8"},
@@ -153,11 +162,38 @@ function esc(s){return String(s).replace(/[&<>"']/g,function(c){return {"&":"&am
 function clamp(v,a,b){return Math.max(a,Math.min(b,v))}
 function norm(d){if(!d.imgs){d.imgs=d.img?[{img:d.img,ar:d.ar||1.5}]:[];delete d.img;delete d.ar}if(!d.mode)d.mode="hover"}
 function normAll(s){Object.keys(s.rooms).forEach(function(k){s.rooms[k].dots.forEach(norm)});return s}
-function load(){try{var r=localStorage.getItem(KEY);if(r){var o=JSON.parse(r),d=clone(DEF);return normAll({tiles:Object.assign(d.tiles,o.tiles),plans:Object.assign(d.plans,o.plans),dots:Object.assign(d.dots,o.dots),rooms:Object.assign(d.rooms,o.rooms)})}}catch(e){}return normAll(clone(DEF))}
-var S=load(),dev=false,sel=null,cur="",path=[],pinned=null,noclick=0,drag=null;
-try{dev=sessionStorage.getItem("cpdev")==="1"}catch(e){}
+function load(){return normAll(clone(DEF))}
+var S=load(),devCode="",last={},flushing=false,again=false,remoteOk=false,dev=false,sel=null,cur="",path=[],pinned=null,noclick=0,drag=null;
+try{devCode=sessionStorage.getItem("cpcode")||"";dev=!!devCode}catch(e){}
 function toast(t){var e=document.getElementById("toast");e.textContent=t;e.style.display="block";clearTimeout(toast.t);toast.t=setTimeout(function(){e.style.display="none"},2600)}
-function save(){try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){toast("Enregistrement impossible : stockage plein ou bloqué.")}}
+function flat(){var o={},j;
+ Object.keys(S.tiles).forEach(function(k){if(S.tiles[k]&&S.tiles[k]!==DEF.tiles[k])o["tile:"+k]=JSON.stringify(S.tiles[k])});
+ Object.keys(S.plans).forEach(function(k){if(S.plans[k]&&S.plans[k]!==DEF.plans[k])o["plan:"+k]=JSON.stringify(S.plans[k])});
+ Object.keys(S.dots).forEach(function(k){j=JSON.stringify(S.dots[k]);if(j!==JSON.stringify(DEF.dots[k]||[]))o["dots:"+k]=j});
+ Object.keys(S.rooms).forEach(function(k){j=JSON.stringify(S.rooms[k]);if(j!==JSON.stringify(DEF.rooms[k]||{photos:[],dots:[]}))o["room:"+k]=j});
+ Object.keys(DEF.rooms).forEach(function(k){if(!S.rooms[k])o["room:"+k]=JSON.stringify({_del:1})});
+ return o}
+function sst(t){var e=document.getElementById("sst");if(e)e.textContent=t}
+function save(){clearTimeout(save.t);sst("· enregistrement…");save.t=setTimeout(flush,300)}
+function flush(){
+ if(!CFG_OK||!remoteOk||!devCode)return;
+ if(flushing){again=true;return}
+ var now=flat(),items=[];
+ Object.keys(now).forEach(function(k){if(last[k]!==now[k])items.push({key:k,value:JSON.parse(now[k])})});
+ Object.keys(last).forEach(function(k){if(!(k in now))items.push({key:k,value:null})});
+ if(!items.length){sst("· ✓ en ligne");return}
+ flushing=true;
+ rpc("save_kv",{p_code:devCode,p_items:items}).then(function(){items.forEach(function(it){if(it.value===null)delete last[it.key];else last[it.key]=now[it.key]});sst("· ✓ enregistré en ligne")}).catch(function(e){sst("· ⚠ échec");toast("Enregistrement impossible : "+e.message)}).then(function(){flushing=false;if(again){again=false;flush()}});
+}
+function loadRemote(){
+ if(!CFG_OK)return Promise.reject(new Error("Supabase non configuré"));
+ return fetch(SB_URL+"/rest/v1/site_kv?select=key,value",{headers:sbHeaders()}).then(function(r){if(!r.ok)throw new Error(r.status);return r.json()}).then(function(rows){
+  var n=normAll(clone(DEF));
+  rows.forEach(function(r){var p=r.key.indexOf(":"),t=r.key.slice(0,p),k=r.key.slice(p+1),v=r.value;
+   if(t==="tile")n.tiles[k]=v;else if(t==="plan")n.plans[k]=v;else if(t==="dots")n.dots[k]=v;else if(t==="room"){if(v&&v._del)delete n.rooms[k];else n.rooms[k]=v}});
+  S=normAll(n);last=flat();remoteOk=true});
+}
+function refresh(first){return loadRemote().then(function(){if(first)route();else draw()}).catch(function(e){if(CFG_OK)toast("Contenu en ligne indisponible ("+e.message+")")})}
 function cat(k){return CATS.filter(function(c){return c.k===k})[0]}
 function dots(k){return S.dots[k]||(S.dots[k]=[])}
 function pkey(){return cur+"-"+path.join("-")}
@@ -226,7 +262,7 @@ function route(){
  drop.classList.remove("show");draw();window.scrollTo({top:0});
 }
 function go(k){if((location.hash.slice(1)||"")===k)route();else location.hash=k}
-function devUI(){document.getElementById("devbar").classList.toggle("show",dev);nav.querySelector(".cp").classList.toggle("devon",dev);try{sessionStorage.setItem("cpdev",dev?"1":"0")}catch(e){}}
+function devUI(){document.getElementById("devbar").classList.toggle("show",dev);nav.querySelector(".cp").classList.toggle("devon",dev);}
 window.addEventListener("hashchange",route);
 nav.addEventListener("mouseover",function(e){
  if(matchMedia("(hover:none)").matches)return;
@@ -237,7 +273,11 @@ nav.addEventListener("mouseover",function(e){
 });
 wrap.addEventListener("mouseleave",function(){drop.classList.remove("show");nav.querySelectorAll(".hov").forEach(function(x){x.classList.remove("hov")})});
 function openDrop(b,k){nav.querySelectorAll(".hov").forEach(function(x){x.classList.remove("hov")});b.classList.add("hov");drop.dataset.k=k;drop.innerHTML=dots(k).map(function(d){return '<a href="#'+k+'-'+d.id+'" data-id="'+d.id+'">'+esc(d.name)+'</a>'}).join("");drop.classList.add("show")}
-function pick(cb,multi){var f=document.getElementById("file");f.multiple=!!multi;f.onchange=function(){var files=Array.prototype.slice.call(f.files);f.value="";files.forEach(function(file){var r=new FileReader();r.onload=function(){var im=new Image();im.onload=function(){var m=1000,s=Math.min(1,m/Math.max(im.width,im.height)),cv=document.createElement("canvas");cv.width=Math.round(im.width*s);cv.height=Math.round(im.height*s);var x=cv.getContext("2d");x.fillStyle="#fff";x.fillRect(0,0,cv.width,cv.height);x.drawImage(im,0,0,cv.width,cv.height);cb(cv.toDataURL("image/jpeg",.82),+(im.width/im.height).toFixed(4))};im.onerror=function(){toast("Image illisible.")};im.src=r.result};r.readAsDataURL(file)})};f.click()}
+function pick(cb,multi){
+ if(!CFG_OK||!devCode||!remoteOk){toast("Connexion à Supabase requise.");return}
+ var f=document.getElementById("file");f.multiple=!!multi;
+ f.onchange=function(){var files=Array.prototype.slice.call(f.files);f.value="";files.forEach(function(file){var r=new FileReader();r.onload=function(){var im=new Image();im.onload=function(){var m=1000,sc=Math.min(1,m/Math.max(im.width,im.height)),cv=document.createElement("canvas");cv.width=Math.round(im.width*sc);cv.height=Math.round(im.height*sc);var x=cv.getContext("2d");x.fillStyle="#fff";x.fillRect(0,0,cv.width,cv.height);x.drawImage(im,0,0,cv.width,cv.height);
+  cv.toBlob(function(b){if(!b){toast("Image illisible.");return}toast("Envoi de la photo…");upload(b).then(function(url){cb(url,+(im.width/im.height).toFixed(4))}).catch(function(e){toast("Envoi impossible : "+e.message)})},"image/jpeg",.82)};im.onerror=function(){toast("Image illisible.")};im.src=r.result};r.readAsDataURL(file)})};f.click()}
 /* popup photo au survol */
 function hidePop(){var p=document.getElementById("pop");if(p)p.style.display="none";document.querySelectorAll(".dot.tip").forEach(function(x){x.classList.remove("tip")});pinned=null}
 function tipOn(dt){document.querySelectorAll(".dot.tip").forEach(function(x){x.classList.remove("tip")});dt.classList.add("tip");pinned=dt.dataset.id}
@@ -270,8 +310,8 @@ document.addEventListener("click",function(e){
   if(ac==="cp"){if(dev){toast("Mode développeur déjà actif (barre en bas).");return}document.getElementById("err").textContent="";var c=document.getElementById("code");c.value="";document.getElementById("modal").classList.add("show");setTimeout(function(){c.focus()},30)}
   else if(ac==="cancel")document.getElementById("modal").classList.remove("show");
   else if(ac==="login")login();
-  else if(ac==="quit"){dev=false;sel=null;draw()}
-  else if(ac==="reset"){if(!a.dataset.c){a.dataset.c="1";a.textContent="Confirmer ?";setTimeout(function(){delete a.dataset.c;a.textContent="Réinitialiser"},3000)}else{S=normAll(clone(DEF));try{localStorage.removeItem(KEY)}catch(x){}sel=null;draw();toast("Contenu d’origine restauré.")}}
+  else if(ac==="quit"){dev=false;devCode="";try{sessionStorage.removeItem("cpcode")}catch(x){}sel=null;draw()}
+  else if(ac==="reset"){if(!a.dataset.c){a.dataset.c="1";a.textContent="Confirmer pour tous ?";setTimeout(function(){delete a.dataset.c;a.textContent="Tout réinitialiser"},3000)}else{S=normAll(clone(DEF));sel=null;draw();save();toast("Contenu d’origine restauré pour tout le monde.")}}
   else if(ac==="rmimg"){var d1=cd();if(d1){d1.imgs.splice(+a.dataset.i,1);save();draw()}}
   else if(ac==="deldot"){var keep=curDots().filter(function(x){return x.id!==sel}),pk=inPage()?pkey():cur,sid=sel;if(inPage())pg().dots=keep;else S.dots[cur]=keep;Object.keys(S.rooms).forEach(function(q){if(q===pk+"-"+sid||q.indexOf(pk+"-"+sid+"-")===0)delete S.rooms[q]});sel=null;save();draw()}
   else if(ac==="delphoto"){pg().photos=pg().photos.filter(function(p){return p.id!==a.dataset.pid});save();draw()}
@@ -296,9 +336,11 @@ document.addEventListener("click",function(e){
  else if(dev&&inPage()&&t.closest(".ph2")&&!t.closest("[data-rs]")){var st=document.getElementById("stage"),r2=st.getBoundingClientRect();nd={id:id,name:"Nouveau point",x:+((e.clientX-r2.left)/r2.width*100).toFixed(1),y:+((e.clientY-r2.top)/r2.width*100).toFixed(1),mode:"hover",imgs:[]};pg().dots.push(nd)}
  if(nd){sel=id;save();draw();var f=document.getElementById("f-name");if(f){f.focus();f.select()}}
 });
-function login(){var v=document.getElementById("code").value.trim();
- if(v===CODE){dev=true;document.getElementById("modal").classList.remove("show");draw();toast("Mode développeur activé.")}
- else document.getElementById("err").textContent="Code incorrect."}
+function login(){var v=document.getElementById("code").value.trim(),er=document.getElementById("err");if(!v)return;
+ if(!CFG_OK){er.textContent="Supabase n’est pas configuré dans index.html.";return}
+ if(!remoteOk){er.textContent="Contenu en ligne non chargé, réessayez dans un instant.";refresh();return}
+ er.textContent="Vérification…";
+ rpc("check_code",{p_code:v}).then(function(ok){if(ok===true){devCode=v;dev=true;try{sessionStorage.setItem("cpcode",v)}catch(e){}document.getElementById("modal").classList.remove("show");draw();toast("Mode développeur activé.")}else er.textContent="Code incorrect."}).catch(function(){er.textContent="Connexion impossible."})}
 document.getElementById("code").addEventListener("keydown",function(e){if(e.key==="Enter")login();if(e.key==="Escape")document.getElementById("modal").classList.remove("show")});
 document.addEventListener("keydown",function(e){if(e.key==="Enter"){var t=e.target.closest&&e.target.closest(".tile");if(t)go(t.dataset.k)}});
 document.addEventListener("change",function(e){var d=cd();if(!d)return;if(e.target.id==="f-mode"){d.mode=e.target.value;save();draw();return}if(e.target.id==="f-name"){d.name=e.target.value.trim()||"Sans nom";save();draw()}});
@@ -364,6 +406,10 @@ document.getElementById("qgo").addEventListener("click",function(e){e.stopPropag
 sug.addEventListener("click",function(e){var b=e.target.closest("button[data-n]");if(b){e.stopPropagation();openCottage(+b.dataset.n)}});
 document.addEventListener("click",function(e){if(!e.target.closest("#search"))sug.classList.remove("show");if(!e.target.closest("#navwrap")){drop.classList.remove("show");nav.querySelectorAll(".hov").forEach(function(x){x.classList.remove("hov")})}});
 route();
+refresh(true);
+if(devCode&&CFG_OK)rpc("check_code",{p_code:devCode}).then(function(ok){if(ok!==true){dev=false;devCode="";try{sessionStorage.removeItem("cpcode")}catch(e){}draw()}}).catch(function(){});
+document.addEventListener("visibilitychange",function(){if(!document.hidden&&!flushing&&!drag)refresh()});
+setInterval(function(){if(!document.hidden&&!dev&&!flushing)refresh()},120000);
 </script>
 
 <script>
