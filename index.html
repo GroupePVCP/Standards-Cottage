@@ -53,8 +53,9 @@ main{width:min(1000px,94%);margin:50px auto 40px;flex:1 0 auto}
 .ptitle{text-align:center;font-size:2.1rem;margin:0 0 20px}
 .devtools{text-align:center;margin:0 0 14px;color:var(--sub);font-size:.85rem}
 .devtools .btn{margin-right:8px}
-.plan{position:relative;width:min(440px,92%);margin:0 auto;user-select:none;touch-action:none}
-.plan img{display:block;width:100%}
+.plan{position:relative;width:fit-content;max-width:100%;margin:0 auto;user-select:none;touch-action:none}
+.plan img{display:block;width:auto;max-width:100%;height:auto;min-width:min(440px,92vw)}
+.plan .noplan{width:min(440px,92vw)}
 .plan.dev{cursor:crosshair;outline:2px dashed var(--line);outline-offset:6px}
 .noplan{display:flex;align-items:center;justify-content:center;aspect-ratio:5/6;border:2px dashed var(--line);color:var(--sub);text-align:center;padding:20px;border-radius:8px}
 .dot{position:absolute;width:28px;height:26px;border-radius:50%;background:var(--dot);border:2px solid #7a0d0d;transform:translate(-50%,-50%);cursor:pointer}
@@ -173,7 +174,7 @@ function normAll(s){Object.keys(s.rooms).forEach(function(k){s.rooms[k].dots.for
 function load(){return normAll(clone(DEF))}
 var S=load(),devCode="",last={},flushing=false,again=false,remoteOk=false,dev=false,sel=null,cur="",path=[],pinned=null,noclick=0,drag=null;
 try{devCode=sessionStorage.getItem("cpcode")||"";dev=!!devCode}catch(e){}
-function toast(t){var e=document.getElementById("toast");e.textContent=t;e.style.display="block";clearTimeout(toast.t);toast.t=setTimeout(function(){e.style.display="none"},2600)}
+function toast(t,ms){var e=document.getElementById("toast");e.textContent=t;e.style.display="block";clearTimeout(toast.t);toast.t=setTimeout(function(){e.style.display="none"},ms||2600)}
 function flat(){var o={},j;
  Object.keys(S.tiles).forEach(function(k){if(S.tiles[k]&&S.tiles[k]!==DEF.tiles[k])o["tile:"+k]=JSON.stringify(S.tiles[k])});
  Object.keys(S.plans).forEach(function(k){if(S.plans[k]&&S.plans[k]!==DEF.plans[k])o["plan:"+k]=JSON.stringify(S.plans[k])});
@@ -201,7 +202,8 @@ function loadRemote(){
    if(t==="tile")n.tiles[k]=v;else if(t==="plan")n.plans[k]=v;else if(t==="dots")n.dots[k]=v;else if(t==="room"){if(v&&v._del)delete n.rooms[k];else n.rooms[k]=v}});
   S=normAll(n);last=flat();remoteOk=true});
 }
-function refresh(first){return loadRemote().then(function(){if(first)route();else draw()}).catch(function(e){if(CFG_OK)toast("Contenu en ligne indisponible ("+e.message+")")})}
+function hint(e){var m=String(e&&e.message||e);return m==="404"?"table site_kv introuvable : lancez supabase_setup.sql dans Supabase (SQL Editor)":(m==="401"||m==="403")?"clé refusée : vérifiez SB_KEY":/fetch|network|load/i.test(m)?"projet injoignable ("+m+") : vérifiez SB_URL, la connexion ou le service worker":m}
+function refresh(first){return loadRemote().then(function(){if(first)route();else draw()}).catch(function(e){if(CFG_OK)toast("Contenu en ligne indisponible : "+hint(e),9000)})}
 function cat(k){return CATS.filter(function(c){return c.k===k})[0]}
 function dots(k){return S.dots[k]||(S.dots[k]=[])}
 function pkey(){return cur+"-"+path.join("-")}
@@ -281,10 +283,10 @@ nav.addEventListener("mouseover",function(e){
 });
 wrap.addEventListener("mouseleave",function(){drop.classList.remove("show");nav.querySelectorAll(".hov").forEach(function(x){x.classList.remove("hov")})});
 function openDrop(b,k){nav.querySelectorAll(".hov").forEach(function(x){x.classList.remove("hov")});b.classList.add("hov");drop.dataset.k=k;drop.innerHTML=dots(k).map(function(d){return '<a href="#'+k+'-'+d.id+'" data-id="'+d.id+'">'+esc(d.name)+'</a>'}).join("");drop.classList.add("show")}
-function pick(cb,multi){
+function pick(cb,multi,max){
  if(!CFG_OK||!devCode||!remoteOk){toast("Connexion à Supabase requise.");return}
  var f=document.getElementById("file");f.multiple=!!multi;
- f.onchange=function(){var files=Array.prototype.slice.call(f.files);f.value="";files.forEach(function(file){var r=new FileReader();r.onload=function(){var im=new Image();im.onload=function(){var m=1000,sc=Math.min(1,m/Math.max(im.width,im.height)),cv=document.createElement("canvas");cv.width=Math.round(im.width*sc);cv.height=Math.round(im.height*sc);var x=cv.getContext("2d");x.fillStyle="#fff";x.fillRect(0,0,cv.width,cv.height);x.drawImage(im,0,0,cv.width,cv.height);
+ f.onchange=function(){var files=Array.prototype.slice.call(f.files);f.value="";files.forEach(function(file){var r=new FileReader();r.onload=function(){var im=new Image();im.onload=function(){var m=max||1000,sc=Math.min(1,m/Math.max(im.width,im.height)),cv=document.createElement("canvas");cv.width=Math.round(im.width*sc);cv.height=Math.round(im.height*sc);var x=cv.getContext("2d");x.fillStyle="#fff";x.fillRect(0,0,cv.width,cv.height);x.drawImage(im,0,0,cv.width,cv.height);
   cv.toBlob(function(b){if(!b){toast("Image illisible.");return}toast("Envoi de la photo…");upload(b).then(function(url){cb(url,+(im.width/im.height).toFixed(4))}).catch(function(e){toast("Envoi impossible : "+e.message)})},"image/jpeg",.82)};im.onerror=function(){toast("Image illisible.")};im.src=r.result};r.readAsDataURL(file)})};f.click()}
 /* popup photo au survol */
 function hidePop(){var p=document.getElementById("pop");if(p)p.style.display="none";document.querySelectorAll(".dot.tip").forEach(function(x){x.classList.remove("tip")});pinned=null}
@@ -312,7 +314,7 @@ document.addEventListener("click",function(e){
    if(w==="tile")S.tiles[k]=img;else if(w==="plan")S.plans[k]=img;
    else if(w==="rphoto"){var r=pg();r.photos.push({id:"p"+Date.now().toString(36),img:img,x:0,y:r.photos.length?+(bottom(r)+1).toFixed(1):0,w:50,ar:ar})}
    else if(w==="dotimg"){var d=cd();if(d)d.imgs.push({img:img,ar:ar})}
-   save();draw()},w==="rphoto"||w==="dotimg");return}
+   save();draw()},w==="rphoto"||w==="dotimg",w==="plan"?2000:0);return}
  var a=t.closest("[data-act]");
  if(a){var ac=a.dataset.act;
   if(ac==="cp"){if(dev){toast("Mode développeur déjà actif (barre en bas).");return}document.getElementById("err").textContent="";var c=document.getElementById("code");c.value="";document.getElementById("modal").classList.add("show");setTimeout(function(){c.focus()},30)}
