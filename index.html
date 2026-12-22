@@ -117,6 +117,8 @@ nav button{min-height:44px}nav .cp{width:40px;height:40px;flex:0 0 auto}
 .dot.tip::after{opacity:1}
 @media(pointer:coarse){.btn{min-height:40px;padding:8px 14px}.drop a{padding:15px 0}.rs{width:30px;height:30px}.ph2 .x{width:34px;height:34px}.th button{width:28px;height:28px}.dot{width:32px;height:30px}}
 @media(max-width:700px){nav{flex-wrap:nowrap;overflow-x:auto;-webkit-overflow-scrolling:touch;scrollbar-width:none}nav::-webkit-scrollbar{display:none}nav button{flex:0 0 auto}}
+/* mobile : points rouges 3 fois plus petits (zone d'appui conservée à ~40 px) */
+@media(max-width:700px),(pointer:coarse) and (max-width:900px){.dot{width:10px;height:9px;border-width:1px}.dot::before{inset:-15px}.dot.sel{box-shadow:0 0 0 2px rgba(232,163,61,.9)}}
 @media(max-width:700px){.drop{grid-auto-flow:row;grid-template-rows:none;grid-template-columns:1fr 1fr}.tile,.row.n5 .tile{width:calc(50% - 16px)}.tile b,.row.n5 .tile b{font-size:1.3rem}nav button{padding:11px 11px}}
 footer{ 
     margin-top:40px;
