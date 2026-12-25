@@ -80,6 +80,9 @@ main{width:min(1000px,94%);margin:50px auto 40px;flex:1 0 auto}
 .modal h3{margin:0 0 12px}
 .modal input{width:100%;padding:10px;font:inherit;border:1px solid var(--line);border-radius:6px;background:var(--bg);color:var(--ink)}
 .modal .err{color:#c0392b;font-size:.85rem;min-height:1.2em;margin:6px 0}
+.bk-row{display:flex;gap:8px;flex-wrap:wrap;margin:10px 0}
+.bk-item{border-top:1px solid var(--line);padding:10px 0}.bk-item .bk-row{margin:6px 0 0}
+@media(max-width:600px){.devbar{white-space:normal;flex-wrap:wrap;justify-content:center;width:94%;border-radius:16px}}
 .modal .acts{display:flex;gap:8px;justify-content:flex-end}
 .toast{position:fixed;top:14px;left:50%;transform:translateX(-50%);background:#23332b;color:#fff;padding:9px 16px;border-radius:8px;z-index:70;font-size:.85rem;display:none}
 .back{width:min(843px,94%);margin:0 auto 10px}
@@ -141,8 +144,15 @@ footer{
 <div class="navwrap" id="navwrap"><nav id="nav"></nav><div class="drop" id="drop"></div></div>
 <div class="search" id="search" role="search"><div class="sw"><div class="sbox"><span aria-hidden="true">🔍</span><input id="q" type="search" inputmode="numeric" pattern="[0-9]*" enterkeyhint="go" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="N° de cottage (ex. 12)" aria-label="Numéro de cottage"><button class="btn" id="qgo" type="button">Ouvrir</button></div><div class="sug" id="sug"></div></div><div class="smsg" id="smsg" aria-live="polite"></div></div>
 <main id="app"></main>
-<div class="devbar" id="devbar"><span>🛠 Mode développeur <b id="sst"></b></span><button class="btn" data-act="reset">Tout réinitialiser</button><button class="btn" data-act="quit">Quitter</button></div>
+<div class="devbar" id="devbar"><span>🛠 Mode développeur <b id="sst"></b></span><button class="btn" id="bk-open">Sauvegardes</button><button class="btn" data-act="reset">Tout réinitialiser</button><button class="btn" data-act="quit">Quitter</button></div>
 <div class="modal" id="modal"><div class="box"><h3>Mode développeur</h3><input type="password" id="code" placeholder="Code d’accès" autocomplete="off"><div class="err" id="err"></div><div class="acts"><button class="btn" data-act="cancel">Annuler</button><button class="btn" data-act="login">Valider</button></div></div></div>
+<div class="modal" id="bk"><div class="box" role="dialog" aria-labelledby="bk-t" style="width:min(520px,94%);max-height:85vh;overflow:auto">
+<h3 id="bk-t">Sauvegardes</h3>
+<input type="text" id="bk-name" placeholder="Nom de la sauvegarde (facultatif)" maxlength="60" style="width:100%;padding:10px;font:inherit;border:1px solid var(--line);border-radius:6px;background:var(--bg);color:var(--ink)">
+<div class="bk-row"><button class="btn" data-bk="new">Sauvegarder maintenant</button><button class="btn" data-bk="import">Importer un fichier</button></div>
+<div id="bk-list"></div>
+<div class="bk-row" style="justify-content:flex-end"><button class="btn" data-bk="close">Fermer</button></div>
+<input type="file" id="bk-file" accept=".json,application/json" hidden></div></div>
 <div class="toast" id="toast"></div>
 <input type="file" id="file" accept="image/*" hidden>
 <script>/* ===== SUPABASE : à remplir (Project Settings > API) ===== */
@@ -344,7 +354,7 @@ document.addEventListener("click",function(e){
   else if(ac==="cancel")document.getElementById("modal").classList.remove("show");
   else if(ac==="login")login();
   else if(ac==="quit"){dev=false;devCode="";try{sessionStorage.removeItem("cpcode")}catch(x){}sel=null;draw()}
-  else if(ac==="reset"){if(!a.dataset.c){a.dataset.c="1";a.textContent="Confirmer pour tous ?";setTimeout(function(){delete a.dataset.c;a.textContent="Tout réinitialiser"},3000)}else{S=normAll(clone(DEF));sel=null;draw();save();toast("Contenu d’origine restauré pour tout le monde.")}}
+  else if(ac==="reset"){if(!a.dataset.c){a.dataset.c="1";a.textContent="Confirmer pour tous ?";setTimeout(function(){delete a.dataset.c;a.textContent="Tout réinitialiser"},3000)}else{autoBk("Avant réinitialisation").then(function(){S=normAll(clone(DEF));sel=null;draw();save();toast("Contenu d’origine restauré pour tout le monde.")}).catch(function(e){toast("Réinitialisation annulée, sauvegarde impossible : "+e.message,6000)})}}
   else if(ac==="rmimg"){var d1=cd();if(d1){d1.imgs.splice(+a.dataset.i,1);save();draw()}}
   else if(ac==="deldot"){var keep=curDots().filter(function(x){return x.id!==sel}),pk=inPage()?pkey():cur,sid=sel;if(inPage())pg().dots=keep;else S.dots[cur]=keep;Object.keys(S.rooms).forEach(function(q){if(q===pk+"-"+sid||q.indexOf(pk+"-"+sid+"-")===0)delete S.rooms[q]});sel=null;save();draw()}
   else if(ac==="delphoto"){pg().photos=pg().photos.filter(function(p){return p.id!==a.dataset.pid});save();draw()}
@@ -438,6 +448,45 @@ q.addEventListener("keydown",function(e){if(e.key==="Enter"){e.preventDefault();
 document.getElementById("qgo").addEventListener("click",function(e){e.stopPropagation();submitSearch()});
 sug.addEventListener("click",function(e){var b=e.target.closest("button[data-n]");if(b){e.stopPropagation();openCottage(+b.dataset.n)}});
 document.addEventListener("click",function(e){if(!e.target.closest("#search"))sug.classList.remove("show");if(!e.target.closest("#navwrap")){drop.classList.remove("show");nav.querySelectorAll(".hov").forEach(function(x){x.classList.remove("hov")})}});
+/* ===== sauvegardes (mode développeur) ===== */
+var BK={};
+function bkReady(){return CFG_OK&&remoteOk&&!!devCode}
+function bkSnap(name){var f=flat(),data={};Object.keys(f).forEach(function(k){data[k]=JSON.parse(f[k])});return {name:name,date:new Date().toISOString(),data:data}}
+function bkPut(key,value){if(!bkReady())return Promise.reject(new Error("connexion à Supabase requise"));return rpc("save_kv",{p_code:devCode,p_items:[{key:key,value:value}]})}
+function autoBk(name){return bkPut("backup:"+Date.now(),bkSnap(name))}
+function bkValid(b){return !!b&&!!b.data&&typeof b.data==="object"&&Object.keys(b.data).every(function(k){return /^(tile|plan|dots|room):/.test(k)})}
+function bkList(){
+ var el=document.getElementById("bk-list");el.textContent="Chargement…";
+ return fetch(SB_URL+"/rest/v1/site_kv?select=key,value&key=like.backup:*",{headers:sbHeaders()}).then(function(r){if(!r.ok)throw new Error(r.status);return r.json()}).then(function(rows){
+  BK={};rows=rows.filter(function(r){return bkValid(r.value)}).sort(function(a,b){return b.key.localeCompare(a.key)});
+  el.innerHTML=rows.map(function(r){BK[r.key]=r.value;var k=esc(r.key);
+   return '<div class="bk-item"><b>'+esc(r.value.name||"Sauvegarde")+'</b><br><small>'+esc(new Date(r.value.date).toLocaleString("fr-FR"))+'</small><div class="bk-row"><button class="btn" data-bk="apply" data-k="'+k+'">Réappliquer</button><button class="btn" data-bk="dl" data-k="'+k+'">Télécharger</button><button class="btn danger" data-bk="del" data-k="'+k+'">Supprimer</button></div></div>'}).join("")||"<p>Aucune sauvegarde pour le moment. Cliquez sur « Sauvegarder maintenant ».</p>";
+ }).catch(function(e){el.textContent="Liste indisponible : "+hint(e)});
+}
+function bkApply(b){
+ var n=normAll(clone(DEF));
+ Object.keys(b.data).forEach(function(key){var p=key.indexOf(":"),t=key.slice(0,p),k=key.slice(p+1),v=clone(b.data[key]);
+  if(t==="tile")n.tiles[k]=v;else if(t==="plan")n.plans[k]=v;else if(t==="dots")n.dots[k]=v;else if(v&&v._del)delete n.rooms[k];else n.rooms[k]=v});
+ S=normAll(n);sel=null;draw();save();
+}
+function bkDownload(b){var a=document.createElement("a");a.href=URL.createObjectURL(new Blob([JSON.stringify(b)],{type:"application/json"}));a.download="sauvegarde-cottages-"+b.date.slice(0,19).replace(/[:T]/g,"-")+".json";document.body.appendChild(a);a.click();a.remove();setTimeout(function(){URL.revokeObjectURL(a.href)},1000)}
+function bkFail(e){toast("Échec : "+e.message,6000)}
+function bkClose(){document.getElementById("bk").classList.remove("show")}
+document.getElementById("bk-open").addEventListener("click",function(){if(!bkReady()){toast("Connexion à Supabase requise.");return}document.getElementById("bk").classList.add("show");bkList()});
+document.getElementById("bk").addEventListener("click",function(e){
+ var b=e.target.closest("[data-bk]");if(!b||!dev)return;var ac=b.dataset.bk,k=b.dataset.k,name=document.getElementById("bk-name");
+ if(ac==="close")bkClose();
+ else if(ac==="import")document.getElementById("bk-file").click();
+ else if(ac==="new")autoBk(name.value.trim()||"Sauvegarde").then(function(){name.value="";toast("Sauvegarde enregistrée.");bkList()}).catch(bkFail);
+ else if(ac==="dl")bkDownload(BK[k]);
+ else if(!b.dataset.c){var t=b.textContent;b.dataset.c="1";b.textContent=ac==="del"?"Confirmer la suppression":"Confirmer pour tous ?";setTimeout(function(){delete b.dataset.c;b.textContent=t},3000)}
+ else if(ac==="del")bkPut(k,null).then(bkList).catch(bkFail);
+ else{var chosen=BK[k];autoBk("Avant restauration").then(function(){bkApply(chosen);bkClose();toast("Sauvegarde réappliquée.")}).catch(bkFail)}
+});
+document.getElementById("bk-file").addEventListener("change",function(e){
+ e.stopPropagation();var file=this.files[0];this.value="";if(!file)return;
+ file.text().then(function(t){var b=JSON.parse(t);if(!bkValid(b))throw new Error("ce fichier n’est pas une sauvegarde");return bkPut("backup:"+Date.now(),b)}).then(function(){toast("Fichier importé. Cliquez sur « Réappliquer ».");bkList()}).catch(bkFail);
+});
 route();
 refresh(true);
 if(devCode&&CFG_OK)rpc("check_code",{p_code:devCode}).then(function(ok){if(ok!==true){dev=false;devCode="";try{sessionStorage.removeItem("cpcode")}catch(e){}draw()}}).catch(function(){});
